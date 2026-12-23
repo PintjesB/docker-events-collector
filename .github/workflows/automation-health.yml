@@ -15,8 +15,9 @@ permissions:
   contents: read
   issues: write
 
+# The scheduled check updates the primary workflow's incident, so it shares that group.
 concurrency:
-  group: automation-health-${{ github.event.workflow_run.name || 'scheduled' }}
+  group: automation-health-${{ github.event.workflow_run.name || 'Docker events collector CI and SemVer releases' }}
   cancel-in-progress: false
 
 jobs:
@@ -45,19 +46,23 @@ jobs:
           if [[ "$EVENT_TYPE" != workflow_run ]]; then
             # A stalled self-hosted runner never emits a completed workflow event.
             # This scheduled check detects main-branch jobs stuck for over 60 minutes.
-            latest="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$PRIMARY_FILE/runs?branch=$BASE_BRANCH&per_page=1")"
-            [[ "$(jq -r '.total_count // 0' <<< "$latest")" -gt 0 ]] || exit 0
-            WORKFLOW_NAME="$(jq -r '.workflow_runs[0].name' <<< "$latest")"
-            WORKFLOW_URL="$(jq -r '.workflow_runs[0].html_url' <<< "$latest")"
-            HEAD_SHA="$(jq -r '.workflow_runs[0].head_sha' <<< "$latest")"
-            state="$(jq -r '.workflow_runs[0].status' <<< "$latest")"
-            WORKFLOW_CONCLUSION="$(jq -r '.workflow_runs[0].conclusion // "pending"' <<< "$latest")"
-            if [[ "$state" != completed ]]; then
-              started="$(date -u -d "$(jq -r '.workflow_runs[0].created_at' <<< "$latest")" +%s)"
-              age=$(( $(date -u +%s) - started ))
-              (( age >= 3600 )) || exit 0
-              WORKFLOW_CONCLUSION="stalled for $((age / 60)) minutes"
-            fi
+            # Only push runs count: a fork PR can also come from a branch named main.
+            # Check every unfinished run, since a newer run can hide an older stalled one.
+            # run_started_at, unlike created_at, is reset when a run is re-run.
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$PRIMARY_FILE/runs?branch=$BASE_BRANCH&event=push&per_page=50")"
+            run="$(jq -c '
+              [.workflow_runs[] | . + {age: (now - (.run_started_at | fromdateiso8601))}] as $runs |
+              ([$runs[] | select(.status != "completed" and .age >= 3600)] | max_by(.age)) // $runs[0] // empty
+            ' <<< "$runs")"
+            [[ -n "$run" ]] || exit 0
+            WORKFLOW_NAME="$(jq -r '.name' <<< "$run")"
+            WORKFLOW_URL="$(jq -r '.html_url' <<< "$run")"
+            HEAD_SHA="$(jq -r '.head_sha' <<< "$run")"
+            WORKFLOW_CONCLUSION="$(jq -r '
+              if .status == "completed" then .conclusion
+              elif .age >= 3600 then "stalled for \(.age / 60 | floor) minutes"
+              else "pending" end
+            ' <<< "$run")"
           fi
 
           case "$WORKFLOW_CONCLUSION" in
