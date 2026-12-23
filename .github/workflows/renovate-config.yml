@@ -35,7 +35,8 @@ jobs:
           import fs from 'node:fs';
           const c = JSON.parse(fs.readFileSync('renovate.json', 'utf8'));
           assert.equal(c.timezone, 'Europe/Brussels');
-          assert.deepEqual(c.automergeSchedule, ['* 3-4 * * *']);
+          assert.deepEqual(c.automergeSchedule, ['at any time']);
+          assert.equal(c.rebaseWhen, 'auto');
           assert.equal(c.prHourlyLimit, 6);
           assert.equal(c.prConcurrentLimit, 12);
           assert.equal(c.branchConcurrentLimit, 16);
