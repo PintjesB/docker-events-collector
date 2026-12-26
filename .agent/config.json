@@ -1,0 +1,38 @@
+{
+  "critical_paths": [
+    "AGENTS.md",
+    ".agent/**",
+    ".agents/**",
+    ".codex/**",
+    ".github/workflows/**",
+    "main.go",
+    "Dockerfile",
+    "go.mod",
+    "go.sum"
+  ],
+  "full": [
+    [
+      "env",
+      "GOTOOLCHAIN=local",
+      "GOPROXY=off",
+      "GOSUMDB=off",
+      "go",
+      "test",
+      "-race",
+      "-count=1",
+      "./..."
+    ]
+  ],
+  "notes": "Quick checks release logic. Full needs Go 1.27 and a C compiler for race tests. Provision the exact Go toolchain during setup. The current module has no external Go dependencies, and automatic toolchain or module downloads are disabled in the gate. Use synthetic Docker events and keep raw actions out of logs.",
+  "project": "docker-events-collector",
+  "quick": [
+    [
+      "python3",
+      "-B",
+      "-c",
+      "import sys\nimport unittest\n\npattern = sys.argv[1]\nsuite = unittest.defaultTestLoader.discover('tests', pattern)\nif not suite.countTestCases():\n    raise SystemExit(f'No tests discovered for {pattern}')\nresult = unittest.TextTestRunner(verbosity=1).run(suite)\nif result.testsRun <= len(result.skipped):\n    raise SystemExit(f'No tests ran for {pattern}')\nraise SystemExit(0 if result.wasSuccessful() else 1)",
+      "test_release_version.py"
+    ]
+  ],
+  "version": 1
+}
